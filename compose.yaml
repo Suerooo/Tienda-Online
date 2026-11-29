@@ -1,0 +1,64 @@
+name: bitbase
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM php:8.4-cli-trixie
+        RUN docker-php-ext-install pdo_mysql
+    working_dir: /app
+    command: ["php", "-S", "0.0.0.0:8000", "-t", "public"]
+    ports:
+      - "127.0.0.1:8080:8000"
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: bitbase
+      DB_USER: bitbase
+      DB_PASS: bitbase_local
+    volumes:
+      - .:/app:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.4
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MYSQL_DATABASE: bitbase
+      MYSQL_USER: bitbase
+      MYSQL_PASSWORD: bitbase_local
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_ROOT_HOST: localhost
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - type: bind
+        source: ./base_datos.sql
+        target: /docker-entrypoint-initdb.d/01-base_datos.sql
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mysql --protocol=tcp --host=127.0.0.1
+          --user="$$MYSQL_USER" --password="$$MYSQL_PASSWORD"
+          --database="$$MYSQL_DATABASE" --execute="SELECT 1 FROM productos LIMIT 1"
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 20
+  phpmyadmin:
+    image: phpmyadmin:5.2-apache
+    environment:
+      PMA_HOST: db
+    ports:
+      - "127.0.0.1:8081:80"
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  mysql_data:
